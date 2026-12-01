@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateVersion } from './generate-cask.mjs';
+export function validateVersion(version) {
+  if (typeof version !== 'string' || version.trim() !== version || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+    throw new Error('Version must be a stable version such as 0.1.0, without a v prefix.');
+  }
+  return version;
+}
 
 export function validateReleaseVersions(tag, versions) {
   if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error('Release tag must have the form vX.Y.Z.');

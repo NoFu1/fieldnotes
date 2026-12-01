@@ -9,53 +9,13 @@ Fieldnotes makes repetitive photo metadata edits easier. Give a whole folder of 
 - **Keep your originals:** review changes before saving; every write creates an original-file backup.
 - **Keep photos local:** images are never uploaded, and metadata edits do not recompress the JPEG image.
 
-## Install with Homebrew
-
-Requires macOS 12.3 or later, on Apple Silicon or Intel. Install [Homebrew](https://brew.sh/) first if needed. The installed app includes ExifTool; users do not need Node.js, Rust, or a separate ExifTool installation.
-
-These commands require a published GitHub release and its generated Homebrew cask.
-
-<!-- homebrew-install:start -->
-```sh
-brew tap NoFu1/fieldnotes https://github.com/NoFu1/fieldnotes
-brew install --cask NoFu1/fieldnotes/fieldnotes
-```
-
-To update:
-
-```sh
-brew update && brew upgrade --cask fieldnotes
-```
-<!-- homebrew-install:end -->
-
-Open **Fieldnotes** from Applications or Spotlight.
-
-### Update
-
-Quit Fieldnotes, then run:
-
-```sh
-brew update
-brew upgrade --cask fieldnotes
-```
-
-Click the version number in the app sidebar for update instructions and a copyable Terminal command.
-
-The Homebrew cask pins each published version and verifies the download's SHA-256 checksum. Each published release updates the cask, allowing normal Homebrew upgrades. Your photos, adjacent backups, and saved preset are retained when the app is updated.
-
-To remove the app:
-
-```sh
-brew uninstall --cask fieldnotes
-```
-
 ## Install from source
 
-You can build and install Fieldnotes before a packaged GitHub release is available. Use macOS 12.3 or later; the build targets the architecture of your Mac.
+Fieldnotes is published as source code. Build it locally on your Mac; no Apple Developer membership, certificate, or signing secrets are required. Use macOS 12.3 or later; the build targets the architecture of your Mac.
 
 ### 1. Install prerequisites
 
-You need Git, Xcode Command Line Tools, Node.js 22.18 or later, a current stable Rust toolchain, and ExifTool. The commands below use Homebrew for Node.js and ExifTool.
+You need Git, Xcode Command Line Tools, Node.js 22.18 or later, a current stable Rust toolchain, and ExifTool. The commands below use [Homebrew](https://brew.sh/) for Node.js and ExifTool; install it first if needed.
 
 Install Xcode Command Line Tools if they are not already installed, and finish the installer before continuing:
 
@@ -98,9 +58,9 @@ npm run bundle -- --bundles app
 open src-tauri/target/release/bundle/macos
 ```
 
-Drag **Fieldnotes.app** from that Finder window into **Applications**, then launch it from Applications or Spotlight. You can close Terminal after installing the standalone app. To generate a DMG as well, use `npm run bundle`.
+Drag **Fieldnotes.app** from that Finder window into **Applications**, then launch it from Applications or Spotlight. You can close Terminal after installing the standalone app. `npm run bundle` also builds the standalone app by default.
 
-Local builds do not require the Apple signing secrets used by the public release workflow. Signing and notarization for distribution are described in [the release guide](docs/RELEASING.md).
+The repository does not distribute prebuilt installers or require Apple credentials. See [the source release guide](docs/RELEASING.md) for publishing versioned source releases on GitHub.
 
 ### Update a source installation
 
@@ -113,7 +73,7 @@ npm run bundle -- --bundles app
 open src-tauri/target/release/bundle/macos
 ```
 
-Replace the existing copy in **Applications** with the newly built **Fieldnotes.app**. Your saved preset, photos, and original-file backups are retained. If you run the development app instead, restart `npm run desktop` after pulling and installing dependencies.
+Click the version number in the app sidebar for these update commands. Replace the existing copy in **Applications** with the newly built **Fieldnotes.app**. Your saved preset, photos, and original-file backups are retained. If you run the development app instead, restart `npm run desktop` after pulling and installing dependencies.
 
 ## Edit your photos
 
@@ -162,7 +122,7 @@ cargo fmt --manifest-path src-tauri/Cargo.toml --check
 
 Release builds remap developer paths and strip symbols. Use release output for distribution. Generated builds, local environment files, staged third-party resources, and photo backups are excluded from Git.
 
-See [the release guide](docs/RELEASING.md) for GitHub setup, Apple signing/notarization, version bumps, and Homebrew updates.
+See [the source release guide](docs/RELEASING.md) for version bumps and publishing source code on GitHub.
 
 ## Technology
 
