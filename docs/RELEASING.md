@@ -22,6 +22,29 @@ The same repository serves as both application source and a custom Homebrew tap 
 | `APPLE_PASSWORD` | App-specific password for that account |
 | `APPLE_TEAM_ID` | Apple developer team identifier |
 
+### Where to obtain the signing values
+
+1. **Create the certificate.** Sign in to [Apple Developer](https://developer.apple.com/account/). You need Apple Developer Program membership for Developer ID distribution. In **Certificates, Identifiers & Profiles → Certificates**, create a **Developer ID Application** certificate. Follow [Apple's certificate instructions](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) to generate and upload a certificate signing request from your Mac. If your team does not allow you to create it, contact its Account Holder.
+2. **Export it from Keychain Access.** Download and open the certificate on the Mac that generated the request. Under **My Certificates**, find the certificate together with its private key and export them as a password-protected `.p12` file. That export password becomes `APPLE_CERTIFICATE_PASSWORD`.
+3. **Encode the certificate for GitHub.** Keep credential files outside the repository. Convert the `.p12` to a single-line Base64 file:
+
+   ```sh
+   openssl base64 -A -in /path/to/DeveloperID.p12 -out /path/to/certificate-base64.txt
+   ```
+
+   Put the file's contents into `APPLE_CERTIFICATE` in GitHub Secrets. This encoded file contains the private signing material, so handle it like the original certificate export.
+4. **Find the signing identity.** Run:
+
+   ```sh
+   security find-identity -v -p codesigning
+   ```
+
+   Copy the complete quoted identity beginning with `Developer ID Application:` into `APPLE_SIGNING_IDENTITY`.
+5. **Set the account and team.** `APPLE_ID` is your Apple Account email. Find `APPLE_TEAM_ID` in **Membership details** in the developer account; see [Apple's Team ID help](https://developer.apple.com/help/glossary/team-id/).
+6. **Generate the notarization password.** At [account.apple.com](https://account.apple.com/), open **Sign-In and Security → App-Specific Passwords** and generate one for this release workflow. Set it as `APPLE_PASSWORD`. Use this app-specific password, rather than your ordinary account password. This requires two-factor authentication; see [Apple's instructions](https://support.apple.com/en-us/102654).
+
+Add the six values at [Fieldnotes → Settings → Secrets and variables → Actions → New repository secret](https://github.com/NoFu1/fieldnotes/settings/secrets/actions). Enter credentials directly in GitHub's secret settings; do not put them in the repository or workflow YAML.
+
 See [Tauri's macOS signing guide](https://v2.tauri.app/distribute/sign/macos/) for certificate export and notarization setup. The release workflow requires complete credentials rather than publishing an unsigned app as a normal public release.
 
 ## Create a release

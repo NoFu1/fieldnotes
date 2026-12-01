@@ -49,6 +49,72 @@ To remove the app:
 brew uninstall --cask fieldnotes
 ```
 
+## Install from source
+
+You can build and install Fieldnotes before a packaged GitHub release is available. Use macOS 12.3 or later; the build targets the architecture of your Mac.
+
+### 1. Install prerequisites
+
+You need Git, Xcode Command Line Tools, Node.js 22.18 or later, a current stable Rust toolchain, and ExifTool. The commands below use Homebrew for Node.js and ExifTool.
+
+Install Xcode Command Line Tools if they are not already installed, and finish the installer before continuing:
+
+```sh
+xcode-select --install
+```
+
+Install Node.js and ExifTool:
+
+```sh
+brew install node exiftool
+```
+
+Install Rust using the [official rustup installer](https://rust-lang.org/tools/install/), then load its environment into your current terminal:
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"
+```
+
+If Rust is already installed through rustup, update it with `rustup update stable`. Check that `node --version`, `cargo --version`, and `exiftool -ver` work before continuing. See [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/) for additional setup details.
+
+### 2. Clone and run
+
+```sh
+git clone https://github.com/NoFu1/fieldnotes.git
+cd fieldnotes
+npm ci
+npm run desktop
+```
+
+The first launch downloads and compiles dependencies, which can take several minutes. The desktop command stages ExifTool automatically and opens Fieldnotes. Keep this terminal running while using the development app; press **Ctrl+C** to stop it.
+
+### 3. Build and install a standalone app
+
+From the cloned `fieldnotes` directory:
+
+```sh
+npm run bundle -- --bundles app
+open src-tauri/target/release/bundle/macos
+```
+
+Drag **Fieldnotes.app** from that Finder window into **Applications**, then launch it from Applications or Spotlight. You can close Terminal after installing the standalone app. To generate a DMG as well, use `npm run bundle`.
+
+Local builds do not require the Apple signing secrets used by the public release workflow. Signing and notarization for distribution are described in [the release guide](docs/RELEASING.md).
+
+### Update a source installation
+
+Quit Fieldnotes, open Terminal in your cloned `fieldnotes` directory, and run:
+
+```sh
+git pull --ff-only
+npm ci
+npm run bundle -- --bundles app
+open src-tauri/target/release/bundle/macos
+```
+
+Replace the existing copy in **Applications** with the newly built **Fieldnotes.app**. Your saved preset, photos, and original-file backups are retained. If you run the development app instead, restart `npm run desktop` after pulling and installing dependencies.
+
 ## Edit your photos
 
 1. Choose **Open folder** or **Choose photos**. Folder import reads JPEGs in that folder without descending into subfolders.
@@ -81,16 +147,9 @@ Photos and metadata editing remain local. Online maps request tiles for the view
 
 The online services are optional. Coordinates can be entered manually without a map. Fully offline map packages are not included. Map data is attributed to OpenStreetMap contributors; see the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 
-## Develop locally
+## Development checks
 
-Install Node.js 22.18+, a current stable Rust toolchain, Xcode Command Line Tools, and ExifTool (`brew install exiftool`), then run:
-
-```sh
-npm ci
-npm run desktop
-```
-
-`npm run dev` opens an interface preview at `http://127.0.0.1:1420`; native file operations and current location require the desktop app.
+Follow [Install from source](#install-from-source) to set up a checkout, then run:
 
 ```sh
 npm test
@@ -99,15 +158,11 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 ```
 
-Build a release app and DMG with:
-
-```sh
-npm run bundle
-```
+`npm run dev` opens an interface preview at `http://127.0.0.1:1420`; native file operations and current location require `npm run desktop`.
 
 Release builds remap developer paths and strip symbols. Use release output for distribution. Generated builds, local environment files, staged third-party resources, and photo backups are excluded from Git.
 
-See [the release guide](docs/RELEASING.md) for GitHub setup, Apple signing/notarization, version bumps, and Homebrew updates. To initialize source control locally, run `sh scripts/init-git.sh` once.
+See [the release guide](docs/RELEASING.md) for GitHub setup, Apple signing/notarization, version bumps, and Homebrew updates.
 
 ## Technology
 

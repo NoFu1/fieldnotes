@@ -22,3 +22,4 @@ src-tauri/gen/schemas/
 *.pfx
 *.p8
 /notarization-result.json
+certificate-base64.txt
