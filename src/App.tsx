@@ -6,6 +6,7 @@ import { Aperture, ArrowRight, Check, CheckCheck, ChevronDown, Copyright, Folder
 import PhotoMap from './Map';
 import UpdatesDialog from './UpdatesDialog';
 import { appVersion } from './version';
+import { readBackupPreference, saveBackupPreference } from './preferences';
 import AddressSearch from './AddressSearch';
 import CurrentLocation from './CurrentLocation';
 import { formatLocationAccuracy } from './location';
@@ -60,6 +61,7 @@ export default function App() {
     [selection, setSelection] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState('Checking metadata engine…'),
     [engineReady, setEngineReady] = useState(false);
+  const [createBackup, setCreateBackup] = useState(() => readBackupPreference());
   const [operation, setOperation] = useState<'read' | 'write'>('read');
   const [busy, setBusy] = useState(false),
     [progress, setProgress] = useState<{
@@ -82,6 +84,7 @@ export default function App() {
     [review, setReview] = useState<{
       changes: Changes;
       paths: string[];
+      createBackup: boolean;
     } | null>(null),
     [notice, setNotice] = useState('');
   const [showUpdates, setShowUpdates] = useState(false);
@@ -199,7 +202,8 @@ export default function App() {
       setMessages([]);
       setReview({
         changes,
-        paths: selected.map(p => p.path)
+        paths: selected.map(p => p.path),
+        createBackup
       });
     } catch (e) {
       setMessages([e instanceof Error ? e.message : String(e)]);
@@ -209,7 +213,8 @@ export default function App() {
     if (!review) return;
     const {
       changes,
-      paths
+      paths,
+      createBackup: reviewedBackup
     } = review;
     setReview(null);
     setOperation('write');
@@ -222,12 +227,15 @@ export default function App() {
     try {
       const result = await invoke<WriteResult[]>('apply_changes', {
         paths,
-        changes
+        changes,
+        createBackup: reviewedBackup
       });
       setResults(result);
       setPhotos(old => old.map(p => result.find(r => r.path === p.path && r.success)?.photo || p));
       if (result.every(r => r.success)) reset();
-      setNotice(`${result.filter(r => r.success).length} of ${result.length} photos updated. Original backups retained beside the JPEGs.`);
+      const backupCount = result.filter(r => r.backupPath).length;
+      const backupSummary = backupCount ? `${backupCount} original backup${backupCount === 1 ? '' : 's'} retained beside the JPEGs.` : 'No new backups were created.';
+      setNotice(`${result.filter(r => r.success).length} of ${result.length} photos updated. ${backupSummary}`);
     } catch (e) {
       setMessages([String(e)]);
     } finally {
@@ -273,7 +281,7 @@ export default function App() {
         <section className="library panel"><div className="panel-title"><div><h2>Your photos <span className="count">{photos.length}</span></h2><p>{selection.size ? `${selection.size} selected for editing` : 'Start with a folder of JPEGs'}</p></div><button className="icon-button" aria-label="Add JPEG files" title="Add JPEG files" disabled={!engineReady || busy} onClick={() => importPhotos(false)}><Plus size={20} /></button></div>
           {photos.length > 0 && <div className="library-tools"><input aria-label="Filter photos" placeholder="Find a photo…" value={search} onChange={e => setSearch(e.target.value)} /><button disabled={busy} onClick={() => setSelection(new Set(visible.map(p => p.path)))}>Select visible</button><button disabled={busy} onClick={() => setSelection(new Set())}>Clear</button></div>}
           {photos.length === 0 ? <div className="empty-state"><div className="empty-illustration"><div className="image-card back" /><div className="image-card front"><ImagePlus size={38} strokeWidth={1.2} /></div><span className="little-plus">+</span></div><h3>Good photos. Your signature.</h3><p>Open a folder or choose JPEG files<br />to start editing their details.</p><button className="button secondary" disabled={!engineReady || busy} onClick={() => importPhotos(false)}><ImagePlus size={16} /> Choose photos</button><span className="format-note">JPG & JPEG · Multiple files welcome</span></div> : <div className="photo-grid">{visible.map(photo => <button key={photo.path} className={`photo-card ${selection.has(photo.path) ? 'selected' : ''}`} onClick={() => toggle(photo.path)} disabled={busy} aria-pressed={selection.has(photo.path)} title={photo.path}><div className="photo-image"><Thumbnail photo={photo} /><span className="selection-check">{selection.has(photo.path) && <Check size={12} />}</span>{photo.latitude != null && <span className="geotag"><MapPin size={12} /></span>}</div><div className="photo-caption"><strong>{photo.name}</strong><span>{photo.author || 'No author'}{photo.conflicts.length ? ' · Conflicting tags' : ''}</span></div></button>)}</div>}
-          <div className="library-footer"><ShieldCheck size={14} /><span>Original backups kept with every edit</span><span className="jpeg-label">JPEG</span></div>
+          <div className="library-footer">{createBackup ? <ShieldCheck size={14} /> : <Info size={14} />}<span>{createBackup ? 'Original-file backups enabled' : 'New backup creation disabled'}</span><span className="jpeg-label">JPEG</span></div>
         </section>
         <section className="editor panel"><div className="panel-title"><div><h2>Photo details</h2><p>Apply to {selected.length ? `${selected.length} selected photo${selected.length === 1 ? '' : 's'}` : 'your selection'}</p></div><span className="small-icon"><CheckCheck size={21} /></span></div>
           <fieldset disabled={busy} className="metadata-form"><div className="section-label"><span>01</span> MAKE IT YOURS</div>
@@ -316,11 +324,21 @@ export default function App() {
           {online && <div className="map-footer"><span>Click to place · drag to adjust</span><button onClick={() => setOnline(false)}>Go offline</button></div>}
         </section>
       </div>
+      <section className={`backup-setting ${createBackup ? '' : 'backup-setting-off'}`} aria-label="Backup settings">
+        <label htmlFor="create-backups">
+          <input id="create-backups" type="checkbox" checked={createBackup} disabled={busy} onChange={event => {
+            setCreateBackup(event.target.checked);
+            saveBackupPreference(event.target.checked);
+          }} />
+          <span><strong>Create backup files</strong><span className="backup-setting-description">{createBackup ? 'Keep an original copy beside each edited JPEG.' : 'Save edits without creating new original-file backups. Existing backups are kept.'} Your choice is remembered on this computer.</span></span>
+        </label>
+        <span className="backup-setting-status">{createBackup ? 'On' : 'Off'}</span>
+      </section>
       {notice && <div className="notice" role="status"><Check size={16} />{notice}<button aria-label="Dismiss notice" onClick={() => setNotice('')}><X size={14} /></button></div>}
       {messages.length > 0 && <div className="errors" role="alert">{messages.map((m, i) => <p key={i}>{m}</p>)}</div>}
       {results && results.some(r => !r.success) && <div className="errors" role="alert">{results.filter(r => !r.success).map(r => <p key={r.path}>{r.path}: {r.error}</p>)}</div>}
       {results && results.some(r => r.backupPath) && <details className="backup-results"><summary>Original backup locations ({results.filter(r => r.backupPath).length})</summary><p>To restore a photo, quit Fieldnotes and replace the JPEG with its corresponding backup in Finder. Keep a copy of the edited JPEG if needed.</p><ul>{results.filter(r => r.backupPath).map(r => <li key={r.path}><code>{r.backupPath}</code>{!r.success && ' · write failed; inspect the JPEG before continuing'}</li>)}</ul></details>}
-      <footer className="action-bar"><div><span className="action-icon"><ShieldCheck size={20} /></span><div><strong>{busy ? progress ? `${operation === 'read' ? 'Reading' : 'Updating'} ${progress.completed} of ${progress.total} photos…` : 'Reading your photos…' : 'Your originals are in good hands.'}</strong><p>{busy ? 'Please keep Fieldnotes open until the operation finishes.' : 'Only the fields you choose will change. Backups are always kept.'}</p></div></div><div><button className="button quiet" disabled={busy} onClick={reset}><RotateCcw size={14} /> Reset</button><button className="button primary" disabled={!engineReady || busy || !selected.length || !changesCount} onClick={prepare}>{busy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />} Review changes {selected.length > 0 && <span className="button-count">{selected.length}</span>}</button></div></footer>
+      <footer className="action-bar"><div><span className="action-icon">{createBackup ? <ShieldCheck size={20} /> : <Info size={20} />}</span><div><strong>{busy ? progress ? `${operation === 'read' ? 'Reading' : 'Updating'} ${progress.completed} of ${progress.total} photos…` : 'Reading your photos…' : createBackup ? 'Original-file backups enabled.' : 'Original-file backups disabled.'}</strong><p>{busy ? 'Please keep Fieldnotes open until the operation finishes.' : createBackup ? 'Only the fields you choose will change. Originals will be backed up.' : 'Only the fields you choose will change. No new backups will be created.'}</p></div></div><div><button className="button quiet" disabled={busy} onClick={reset}><RotateCcw size={14} /> Reset</button><button className="button primary" disabled={!engineReady || busy || !selected.length || !changesCount} onClick={prepare}>{busy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />} Review changes {selected.length > 0 && <span className="button-count">{selected.length}</span>}</button></div></footer>
       <div className="page-footnote">A place for the details that matter.<span>Made for your local photo library.</span></div>
     </main>
     {review && <dialog ref={reviewDialog} onCancel={() => setReview(null)} className="modal-shade" style={{
@@ -330,7 +348,7 @@ export default function App() {
       height: "100vh",
       maxWidth: "none",
       maxHeight: "none"
-    }}><section className="review-dialog" aria-labelledby="review-title"><span className="small-icon"><ShieldCheck size={25} /></span><h2 id="review-title">Update {review.paths.length} photo{review.paths.length === 1 ? '' : 's'}?</h2><p>These changes will be written into your JPEG files.</p><dl>{review.changes.author !== undefined && <><dt>Author</dt><dd>{review.changes.author || '(clear author)'}</dd></>}{review.changes.copyright !== undefined && <><dt>Copyright</dt><dd>{review.changes.copyright || '(clear copyright)'}</dd></>}{review.changes.latitude !== undefined && <><dt>GPS</dt><dd>{review.changes.latitude}, {review.changes.longitude}</dd></>}{review.changes.clearGps && <><dt>GPS</dt><dd>Remove existing GPS metadata</dd></>}</dl><p className="review-backup">Originals are saved as <code>filename.jpg.fieldnotes-TIMESTAMP.bak</code>. Existing backups are preserved.</p><div className="dialog-actions"><button autoFocus className="button secondary" onClick={() => setReview(null)}>Cancel</button><button className="button primary" onClick={apply}>Apply changes <ArrowRight size={15} /></button></div></section></dialog>}
+    }}><section className="review-dialog" aria-labelledby="review-title"><span className="small-icon"><ShieldCheck size={25} /></span><h2 id="review-title">Update {review.paths.length} photo{review.paths.length === 1 ? '' : 's'}?</h2><p>These changes will be written into your JPEG files.</p><dl>{review.changes.author !== undefined && <><dt>Author</dt><dd>{review.changes.author || '(clear author)'}</dd></>}{review.changes.copyright !== undefined && <><dt>Copyright</dt><dd>{review.changes.copyright || '(clear copyright)'}</dd></>}{review.changes.latitude !== undefined && <><dt>GPS</dt><dd>{review.changes.latitude}, {review.changes.longitude}</dd></>}{review.changes.clearGps && <><dt>GPS</dt><dd>Remove existing GPS metadata</dd></>}</dl><p className="review-backup">{review.createBackup ? <>Originals are saved as <code>filename.jpg.fieldnotes-TIMESTAMP.bak</code>. Existing backups are preserved.</> : <>Backups are disabled for this batch. No new original-file backups will be created.</>}</p><div className="dialog-actions"><button autoFocus className="button secondary" onClick={() => setReview(null)}>Cancel</button><button className="button primary" onClick={apply}>Apply changes <ArrowRight size={15} /></button></div></section></dialog>}
     {showUpdates && <UpdatesDialog onClose={() => setShowUpdates(false)} />}
   </div>;
 }

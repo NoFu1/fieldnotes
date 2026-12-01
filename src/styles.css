@@ -1156,3 +1156,21 @@ h1 br {
 .about-version { font-size: 13px; font-weight: 400; letter-spacing: 0; color: #8b9780; }
 .updates-dialog h3 { margin-top: 24px; font-size: 13px; }
 .update-command { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid #dfe4d5; border-radius: 5px; background: #f1f4e9; color: #45603c; font-size: 11px; line-height: 1.8; user-select: text; }
+
+.backup-setting {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 14px 18px;
+  border: 1px solid #dfe4d5;
+  border-radius: 7px;
+  background: #fafbf5;
+}
+.backup-setting label { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; flex: 1; }
+.backup-setting input { margin: 2px 0 0; flex-shrink: 0; }
+.backup-setting strong { font-size: 11px; font-weight: 500; }
+.backup-setting-description { display: block; font-size: 9px; line-height: 1.7; color: #89967d; margin-top: 4px; }
+.backup-setting-status { color: #708363; font-size: 10px; }
+.backup-setting-off { background: #fbf7ef; border-color: #e7ddc9; }
+.backup-setting-off .backup-setting-status { color: #966c40; }

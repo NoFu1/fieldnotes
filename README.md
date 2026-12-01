@@ -6,7 +6,7 @@ Fieldnotes makes repetitive photo metadata edits easier. Give a whole folder of 
 
 - **Edit in batches:** select a shoot or a few photos and update them together.
 - **Find the right place:** search for an address, drop a map pin, enter coordinates, or use macOS Location Services.
-- **Keep your originals:** review changes before saving; every write creates an original-file backup.
+- **Keep your originals:** review changes before saving; original-file backups are enabled by default and can be disabled.
 - **Keep photos local:** images are never uploaded, and metadata edits do not recompress the JPEG image.
 
 ## Install from source
@@ -81,7 +81,8 @@ Click the version number in the app sidebar for these update commands. Replace t
 2. Select photos in the grid. Filter by filename and use **Select visible** to work on a subset.
 3. Enable **Author** and/or **Copyright**, then enter your values. Typing enables a field. An enabled empty field clears its value; unchecked fields keep their existing values.
 4. Choose GPS coordinates using address search, a map pin, manual entry, or **Use current location**. The selected point applies to every selected photo. You can also keep or remove existing GPS metadata.
-5. Choose **Review changes**, check the values and photo count, then apply. Results show per-file errors and actual backup locations.
+5. Leave **Create backup files** enabled to keep original copies, or uncheck it to save edits without creating new backups. The choice is remembered on your computer.
+6. Choose **Review changes**, check the values, photo count, and backup setting, then apply. Results show per-file errors and any backup locations.
 
 Author and copyright are synchronized across EXIF, IPTC, and XMP. To avoid silent IPTC truncation, author is limited to 32 UTF-8 bytes and copyright to 128 UTF-8 bytes. Accented characters can use several bytes. Existing IPTC text is converted to UTF-8 when those fields are updated.
 
@@ -95,7 +96,7 @@ Location is requested only on your click. Updates stop after a usable result or 
 
 ### Originals and recovery
 
-Before each write, Fieldnotes creates a new adjacent backup named `photo.jpg.fieldnotes-TIMESTAMP.bak`. Existing backups are preserved. Saved metadata is reread and verified; batches can partially succeed, so inspect per-file results.
+By default, Fieldnotes creates a new adjacent backup named `photo.jpg.fieldnotes-TIMESTAMP.bak` before each write. Uncheck **Create backup files** below the editor to disable new backups; the review dialog shows the setting used for that batch. Existing backups are preserved in either mode. When backups are disabled, Fieldnotes cannot restore the previous metadata unless you have your own copy. Saved metadata is reread and verified; batches can partially succeed, so inspect per-file results.
 
 To restore, quit Fieldnotes, keep a copy of the edited JPEG if desired, and copy the matching backup over the original JPEG filename in Finder. Backups are complete original files and use the same disk space as their originals. Fieldnotes does not delete them automatically.
 

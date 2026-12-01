@@ -431,10 +431,13 @@ fn backup(path: &Path) -> Result<PathBuf, String> {
     // Backups may contain private images/location metadata; do not broaden access.
     #[cfg(unix)]
     options.mode(0o600);
-    let mut out = options.open(&destination).map_err(fail)?;
     let mut original = fs::File::open(path).map_err(fail)?;
-    std::io::copy(&mut original, &mut out).map_err(fail)?;
-    out.sync_all().map_err(fail)?;
+    let mut out = options.open(&destination).map_err(fail)?;
+    if let Err(error) = std::io::copy(&mut original, &mut out).and_then(|_| out.sync_all()) {
+        drop(out);
+        let _ = fs::remove_file(&destination);
+        return Err(error.to_string());
+    }
     Ok(destination)
 }
 fn verify(photo: &Photo, changes: &Changes) -> Result<(), String> {
@@ -456,10 +459,7 @@ fn verify(photo: &Photo, changes: &Changes) -> Result<(), String> {
     if text_ok && gps_ok {
         Ok(())
     } else {
-        Err(
-            "Saved metadata did not match the requested changes. The original backup is retained."
-                .into(),
-        )
+        Err("Saved metadata did not match the requested changes.".into())
     }
 }
 
@@ -499,7 +499,7 @@ fn verify_storage(data: &Map<String, Value>, changes: &Changes) -> Result<(), St
     if author_ok && rights_ok && gps_ok {
         Ok(())
     } else {
-        Err("Saved metadata did not match every requested EXIF/IPTC/XMP field. The original backup is retained.".into())
+        Err("Saved metadata did not match every requested EXIF/IPTC/XMP field.".into())
     }
 }
 
@@ -533,9 +533,7 @@ fn verify_gps(tool: &Path, path: &Path, changes: &Changes) -> Result<(), String>
         (key.starts_with("GPS:") || key.starts_with("XMP-exif:GPS"))
             && (changes.clear_gps || !permitted.contains(&key.as_str()))
     }) {
-        return Err(
-            "Old GPS metadata remains after saving. The original backup is retained.".into(),
-        );
+        return Err("Old GPS metadata remains after saving.".into());
     }
     Ok(())
 }
@@ -700,12 +698,68 @@ async fn thumbnail(state: State<'_, Backend>, path: String) -> Result<String, St
     .await
     .map_err(fail)?
 }
+fn apply_one(
+    executable: &Path,
+    state: &Backend,
+    input: &str,
+    changes: &Changes,
+    create_backup: Option<bool>,
+    seen: &mut HashSet<PathBuf>,
+) -> WriteResult {
+    let mut backup_path: Option<String> = None;
+    let result: Result<Photo, String> = (|| {
+        // Also validate here so tests and any future callers cannot bypass the
+        // batch-level validation before creating a backup or mutating a file.
+        validate(changes)?;
+        let path = authorized(state, input)?;
+        if !seen.insert(path.clone()) {
+            return Err("Duplicate photo in batch".into());
+        }
+        if create_backup.unwrap_or(true) {
+            let saved = backup(&path)?;
+            backup_path = Some(saved.to_string_lossy().into());
+        }
+        execute(executable, &write_args(changes, &path))?;
+        let data = read_metadata(executable, &path)?;
+        let photo = photo_from_data(&data, &path)?;
+        verify(&photo, changes)?;
+        verify_storage(&data, changes)?;
+        verify_gps(executable, &path, changes)?;
+        Ok(photo)
+    })();
+    match result {
+        Ok(photo) => WriteResult {
+            path: input.to_owned(),
+            success: true,
+            error: None,
+            photo: Some(photo),
+            backup_path,
+        },
+        Err(error) => {
+            // The actual copy result, rather than the requested option, decides
+            // whether an error can truthfully promise a retained backup.
+            let error = match &backup_path {
+                Some(path) => format!("{error} Original backup retained at {path}."),
+                None => format!("{error} No backup was created by this write attempt."),
+            };
+            WriteResult {
+                path: input.to_owned(),
+                success: false,
+                error: Some(error),
+                photo: None,
+                backup_path,
+            }
+        }
+    }
+}
+
 #[tauri::command]
 async fn apply_changes(
     app: tauri::AppHandle,
     state: State<'_, Backend>,
     paths: Vec<String>,
     changes: Changes,
+    create_backup: Option<bool>,
 ) -> Result<Vec<WriteResult>, String> {
     validate(&changes)?;
     let state = state.inner().clone();
@@ -716,38 +770,14 @@ async fn apply_changes(
         let mut seen = HashSet::new();
         let total = paths.len();
         for (index, input) in paths.into_iter().enumerate() {
-            let mut backup_path = None;
-            let result = (|| {
-                let path = authorized(&state, &input)?;
-                if !seen.insert(path.clone()) {
-                    return Err("Duplicate photo in batch".into());
-                };
-                let saved = backup(&path)?;
-                backup_path = Some(saved.to_string_lossy().into());
-                execute(&executable, &write_args(&changes, &path))?;
-                let data = read_metadata(&executable, &path)?;
-                let photo = photo_from_data(&data, &path)?;
-                verify(&photo, &changes)?;
-                verify_storage(&data, &changes)?;
-                verify_gps(&executable, &path, &changes)?;
-                Ok(photo)
-            })();
-            results.push(match result {
-                Ok(photo) => WriteResult {
-                    path: input.clone(),
-                    success: true,
-                    error: None,
-                    photo: Some(photo),
-                    backup_path,
-                },
-                Err(error) => WriteResult {
-                    path: input.clone(),
-                    success: false,
-                    error: Some(error),
-                    photo: None,
-                    backup_path,
-                },
-            });
+            results.push(apply_one(
+                &executable,
+                &state,
+                &input,
+                &changes,
+                create_backup,
+                &mut seen,
+            ));
             let _ = app.emit(
                 "batch-progress",
                 Progress {
@@ -1051,6 +1081,236 @@ mod tests {
             row.insert(key.into(), Value::String("Bad JPEG".into()));
             assert_eq!(metadata_error(&row), Some("Bad JPEG".into()));
             assert!(photo_from_data(&row, Path::new("/does-not-exist.jpg")).is_err());
+        }
+    }
+
+    struct WriteFixture {
+        directory: PathBuf,
+        path: PathBuf,
+        state: Backend,
+        executable: PathBuf,
+    }
+    impl WriteFixture {
+        fn new() -> Option<Self> {
+            let executable = [
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/exiftool/exiftool"),
+                PathBuf::from("/opt/homebrew/bin/exiftool"),
+                PathBuf::from("/usr/local/bin/exiftool"),
+            ]
+            .into_iter()
+            .find(|path| path.is_file())?;
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let directory = std::env::temp_dir().join(format!("fieldnotes-write-{stamp}"));
+            fs::create_dir(&directory).unwrap();
+            let path = directory.join("photo.jpg");
+            image::RgbImage::from_pixel(8, 8, image::Rgb([100, 150, 200]))
+                .save(&path)
+                .unwrap();
+            let path = path.canonicalize().unwrap();
+            let state = Backend::default();
+            state.allowed.lock().unwrap().insert(path.clone());
+            Some(Self {
+                directory,
+                path,
+                state,
+                executable,
+            })
+        }
+        fn files(&self) -> BTreeSet<PathBuf> {
+            fs::read_dir(&self.directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect()
+        }
+        fn apply(&self, changes: &Changes, option: Option<bool>) -> WriteResult {
+            apply_one(
+                &self.executable,
+                &self.state,
+                self.path.to_str().unwrap(),
+                changes,
+                option,
+                &mut HashSet::new(),
+            )
+        }
+    }
+    impl Drop for WriteFixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.directory);
+        }
+    }
+    fn compressed_jpeg(bytes: &[u8]) -> &[u8] {
+        let start = bytes
+            .windows(2)
+            .position(|marker| marker == [0xff, 0xda])
+            .unwrap();
+        &bytes[start..]
+    }
+    #[test]
+    fn shared_writer_defaults_to_backup_and_explicit_true_preserves_original() {
+        for option in [None, Some(true)] {
+            let Some(fixture) = WriteFixture::new() else {
+                eprintln!("ExifTool unavailable; skipping writer integration test");
+                return;
+            };
+            let before = fs::read(&fixture.path).unwrap();
+            let changes = Changes {
+                author: Some("Backup test".into()),
+                ..Default::default()
+            };
+            let mut seen = HashSet::new();
+            let result = apply_one(
+                &fixture.executable,
+                &fixture.state,
+                fixture.path.to_str().unwrap(),
+                &changes,
+                option,
+                &mut seen,
+            );
+            assert!(result.success, "{:?}", result.error);
+            assert_eq!(result.photo.as_ref().unwrap().author, "Backup test");
+            let saved = PathBuf::from(result.backup_path.unwrap());
+            assert_eq!(fs::read(&saved).unwrap(), before);
+            assert_eq!(fixture.files().len(), 2);
+            assert!(!fixture.path.with_file_name("photo.jpg_original").exists());
+            assert_eq!(
+                compressed_jpeg(&before),
+                compressed_jpeg(&fs::read(&fixture.path).unwrap())
+            );
+            let duplicate = apply_one(
+                &fixture.executable,
+                &fixture.state,
+                fixture.path.to_str().unwrap(),
+                &changes,
+                option,
+                &mut seen,
+            );
+            assert!(!duplicate.success);
+            assert!(duplicate.backup_path.is_none());
+            assert!(duplicate.error.unwrap().contains("Duplicate photo"));
+            assert_eq!(fixture.files().len(), 2);
+        }
+    }
+    #[test]
+    fn disabled_backup_creates_no_files_and_preserves_existing_backups() {
+        let Some(fixture) = WriteFixture::new() else {
+            eprintln!("ExifTool unavailable; skipping writer integration test");
+            return;
+        };
+        let before = fs::read(&fixture.path).unwrap();
+        // First write in a clean directory proves neither Fieldnotes nor
+        // ExifTool creates an implicit backup when explicitly disabled.
+        let first = fixture.apply(
+            &Changes {
+                author: Some("First disabled write".into()),
+                ..Default::default()
+            },
+            Some(false),
+        );
+        assert!(first.success, "{:?}", first.error);
+        assert!(first.backup_path.is_none());
+        assert_eq!(fixture.files().len(), 1);
+        assert!(!fixture.path.with_file_name("photo.jpg_original").exists());
+        let existing = fixture.directory.join("photo.jpg.fieldnotes-existing.bak");
+        let legacy = fixture.directory.join("photo.jpg_original");
+        fs::write(&existing, b"existing Fieldnotes backup").unwrap();
+        fs::write(&legacy, b"existing ExifTool backup").unwrap();
+        let files = fixture.files();
+        let changes = Changes {
+            author: Some("No backup test".into()),
+            latitude: Some(-12.5),
+            longitude: Some(-45.25),
+            ..Default::default()
+        };
+        let result = fixture.apply(&changes, Some(false));
+        assert!(result.success, "{:?}", result.error);
+        assert!(result.backup_path.is_none());
+        assert_eq!(fixture.files(), files);
+        assert_eq!(fs::read(existing).unwrap(), b"existing Fieldnotes backup");
+        assert_eq!(fs::read(legacy).unwrap(), b"existing ExifTool backup");
+        assert_eq!(result.photo.as_ref().unwrap().author, "No backup test");
+        assert_eq!(result.photo.as_ref().unwrap().latitude, Some(-12.5));
+        assert_eq!(
+            compressed_jpeg(&before),
+            compressed_jpeg(&fs::read(&fixture.path).unwrap())
+        );
+        verify_storage(
+            &read_metadata(&fixture.executable, &fixture.path).unwrap(),
+            &changes,
+        )
+        .unwrap();
+    }
+    #[test]
+    fn invalid_changes_and_unimported_files_never_mutate_or_create_backups() {
+        let Some(fixture) = WriteFixture::new() else {
+            eprintln!("ExifTool unavailable; skipping writer integration test");
+            return;
+        };
+        let before = fs::read(&fixture.path).unwrap();
+        let files = fixture.files();
+        for option in [None, Some(false)] {
+            let changes = Changes {
+                author: Some("x".repeat(33)),
+                ..Default::default()
+            };
+            let result = fixture.apply(&changes, option);
+            assert!(!result.success);
+            assert!(result.backup_path.is_none());
+            let error = result.error.unwrap();
+            assert!(error.contains("No backup was created"));
+            assert!(!error.contains("retained"));
+            assert_eq!(fixture.files(), files);
+            assert_eq!(fs::read(&fixture.path).unwrap(), before);
+        }
+        fixture.state.allowed.lock().unwrap().clear();
+        let result = fixture.apply(
+            &Changes {
+                author: Some("Unauthorized".into()),
+                ..Default::default()
+            },
+            None,
+        );
+        assert!(!result.success);
+        assert!(result.backup_path.is_none());
+        assert_eq!(fixture.files(), files);
+        assert_eq!(fs::read(&fixture.path).unwrap(), before);
+    }
+    #[test]
+    fn write_failures_report_only_backups_actually_created() {
+        for option in [None, Some(false)] {
+            let Some(fixture) = WriteFixture::new() else {
+                eprintln!("ExifTool unavailable; skipping writer integration test");
+                return;
+            };
+            let before = fs::read(&fixture.path).unwrap();
+            let missing_tool = fixture.directory.join("not-an-executable");
+            let result = apply_one(
+                &missing_tool,
+                &fixture.state,
+                fixture.path.to_str().unwrap(),
+                &Changes {
+                    author: Some("Failure test".into()),
+                    ..Default::default()
+                },
+                option,
+                &mut HashSet::new(),
+            );
+            assert!(!result.success);
+            let error = result.error.unwrap();
+            if let Some(path) = result.backup_path {
+                assert!(error.contains(&path));
+                assert!(error.contains("Original backup retained"));
+                assert_eq!(fs::read(path).unwrap(), before);
+                assert_eq!(fixture.files().len(), 2);
+            } else {
+                assert_eq!(option, Some(false));
+                assert!(error.contains("No backup was created"));
+                assert!(!error.contains("retained"));
+                assert_eq!(fixture.files().len(), 1);
+            }
+            assert_eq!(fs::read(&fixture.path).unwrap(), before);
         }
     }
 }
