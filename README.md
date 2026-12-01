@@ -21,6 +21,12 @@ brew update
 brew install NoFu1/fieldnotes/fieldnotes
 ```
 
+If a recent Homebrew version reports an untrusted tap, trust only this formula and retry:
+
+```sh
+brew trust --formula NoFu1/fieldnotes/fieldnotes
+```
+
 Homebrew installs Node.js, Rust, and ExifTool as build dependencies and builds for your Mac's native Apple Silicon or Intel architecture. The first build downloads npm and Cargo dependencies and can take several minutes. A local ad-hoc signature is applied automatically; it does not require an Apple certificate.
 
 Until the first source version is tagged, the formula is bootstrapped from an immutable source commit with its real checksum. Future source releases update the formula to their tagged archives.

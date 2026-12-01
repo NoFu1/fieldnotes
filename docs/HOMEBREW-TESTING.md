@@ -10,6 +10,7 @@ Last checked: 2026-12-01.
 - Tested updater URL/ref validation, bounded downloads, checksums, archive manifest validation, idempotence, same-version revisions, and downgrade rejection.
 - Checked the planned npm/Cargo commands, certificate-free signing configuration, scoped caches/configuration, and launcher `--version`/`--app-path` behavior with an isolated build-plan harness. This harness does not execute compilation.
 - Built the frontend containing both Homebrew and direct-source update instructions.
+- Updated the real existing tap and loaded the production formula metadata through Homebrew: version `0.1.0`, revision `1`, immutable reviewed app source, and build-only dependencies. Homebrew 7 required explicit trust for the named formula; the instructions document it.
 
 ## Actual installation attempt: blocked before compilation
 

@@ -76,6 +76,8 @@ Do not overwrite an existing release/tag to replace its source. Publish a new ap
 
 ## Dependency fetching and build isolation
 
+Recent Homebrew versions may require explicit trust for the formula: `brew trust --formula NoFu1/fieldnotes/fieldnotes`. This grants trust to the named formula rather than every package in the tap.
+
 The formula declares Node.js, Rust, and ExifTool as build dependencies and uses the host Mac's native architecture. It explicitly allows network access during the build phase for registry downloads, while denying it for formula tests and post-installation.
 
 `npm ci` uses `package-lock.json` and Cargo uses `--locked` with `Cargo.lock`. The formula isolates npm configuration and Cargo/npm caches from personal configuration, selects Homebrew's Rust compiler, removes inherited signing and wrapper variables, and forces local ad-hoc signing. It does not use `--no-sandbox` or require disabling Homebrew restrictions. Registry downloads are necessary; this is not an offline/vendored-dependency formula.
