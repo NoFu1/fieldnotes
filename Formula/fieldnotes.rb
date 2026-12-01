@@ -5,9 +5,10 @@ class Fieldnotes < Formula
   # A commit archive bootstraps installation without creating a tag or release.
   # Updated only after the corresponding app source has been pushed to GitHub.
   # source-release:start
-  url "https://github.com/NoFu1/fieldnotes/archive/8705f23f534041f1847a2d888222d0f6e2f15cb3.tar.gz"
+  url "https://github.com/NoFu1/fieldnotes/archive/524372318f4542cba5c518bf331acfdb7cf791b1.tar.gz"
   version "0.1.0"
-  sha256 "607771edfc7b3215933f4796c26ab0bbe516c3bb142a8d70f7533ebbe016770e"
+  sha256 "0ab23eb9c728f5fbfc0d215ef6b5848d2c6eddb8701cbf305b10f39b49a64572"
+  revision 1
   # source-release:end
 
   license "0BSD"
