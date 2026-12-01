@@ -1,0 +1,92 @@
+name: Update Homebrew source formula
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable app version (X.Y.Z)
+        required: true
+        type: string
+      ref:
+        description: Optional immutable full commit SHA for bootstrap before a tag exists
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-source-formula
+  cancel-in-progress: false
+
+jobs:
+  update-formula:
+    if: ${{ github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !github.event.release.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      INPUT_VERSION: ${{ inputs.version }}
+      INPUT_REF: ${{ inputs.ref }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate requested source version
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            test "$RELEASE_TAG" = "$latest" || { echo 'Refusing to replace the formula with an older stable release.'; exit 1; }
+          fi
+          node --input-type=module <<'JS'
+          import { validateVersion } from './scripts/release-validate.mjs';
+          import { sourceArchiveUrl } from './scripts/update-homebrew-formula.mjs';
+          if (process.env.GITHUB_EVENT_NAME === 'release' && !process.env.RELEASE_TAG?.startsWith('v')) throw new Error('Release tag must have the form vX.Y.Z.');
+          const version = validateVersion(process.env.GITHUB_EVENT_NAME === 'release' ? process.env.RELEASE_TAG.slice(1) : process.env.INPUT_VERSION);
+          sourceArchiveUrl({ repository: process.env.GITHUB_REPOSITORY, version, ref: process.env.INPUT_REF || undefined });
+          JS
+      - name: Prepare formula from validated source archive
+        run: |
+          set -euo pipefail
+          version="$INPUT_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then version="${RELEASE_TAG#v}"; fi
+          args=(--repository "$GITHUB_REPOSITORY" --version "$version" --output Formula/fieldnotes.rb)
+          if [ -n "$INPUT_REF" ]; then args+=(--ref "$INPUT_REF"); fi
+          # App versions are checked inside the downloaded archive, independent of this branch's current version.
+          node scripts/update-homebrew-formula.mjs "${args[@]}"
+          ruby -c Formula/fieldnotes.rb
+      - name: Preserve generated formula for protected-branch fallback
+        uses: actions/upload-artifact@v4
+        with:
+          name: homebrew-source-formula
+          path: Formula/fieldnotes.rb
+          if-no-files-found: error
+          retention-days: 30
+      - name: Update formula on the default branch
+        id: commit
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Formula/fieldnotes.rb
+          if git diff --cached --quiet; then exit 0; fi
+          version="$INPUT_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then version="${RELEASE_TAG#v}"; fi
+          git commit -m "Update Homebrew source formula to $version"
+          git push origin "HEAD:$DEFAULT_BRANCH"
+      - name: Explain protected-branch fallback
+        if: ${{ steps.commit.outcome == 'failure' }}
+        run: |
+          echo 'The formula could not be pushed, for example because the default branch is protected or advanced during this job.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Download the homebrew-source-formula artifact and submit Formula/fieldnotes.rb through the normal review process.' >> "$GITHUB_STEP_SUMMARY"

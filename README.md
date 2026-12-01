@@ -9,9 +9,56 @@ Fieldnotes makes repetitive photo metadata edits easier. Give a whole folder of 
 - **Keep your originals:** review changes before saving; original-file backups are enabled by default and can be disabled.
 - **Keep photos local:** images are never uploaded, and metadata edits do not recompress the JPEG image.
 
+## Install with Homebrew (builds from source)
+
+Fieldnotes itself is compiled on your Mac from a versioned GitHub source archive with a verified SHA-256 checksum. No prebuilt Fieldnotes app, Apple Developer account, signing certificate, or notarization is required.
+
+Install [Homebrew](https://brew.sh/) and Xcode Command Line Tools (`xcode-select --install`) if needed, then run:
+
+```sh
+brew tap NoFu1/fieldnotes https://github.com/NoFu1/fieldnotes
+brew update
+brew install NoFu1/fieldnotes/fieldnotes
+```
+
+Homebrew installs Node.js, Rust, and ExifTool as build dependencies and builds for your Mac's native Apple Silicon or Intel architecture. The first build downloads npm and Cargo dependencies and can take several minutes. A local ad-hoc signature is applied automatically; it does not require an Apple certificate.
+
+Until the first source version is tagged, the formula is bootstrapped from an immutable source commit with its real checksum. Future source releases update the formula to their tagged archives.
+
+### Launch
+
+```sh
+fieldnotes
+```
+
+`fieldnotes --version` prints the version, and `fieldnotes --app-path` prints the installed app path without opening it.
+
+For Finder or Spotlight access, optionally create a symlink through Homebrew's stable `opt` path:
+
+```sh
+mkdir -p "$HOME/Applications"
+ln -s "$(brew --prefix fieldnotes)/libexec/Fieldnotes.app" "$HOME/Applications/Fieldnotes.app"
+```
+
+The symlink follows Homebrew upgrades. If the destination already exists, keep or remove that old copy yourself before creating the link; the command does not overwrite it.
+
+### Upgrade
+
+Quit Fieldnotes, then run:
+
+```sh
+brew update
+brew upgrade NoFu1/fieldnotes/fieldnotes
+fieldnotes
+```
+
+A newer formula version or revision rebuilds and installs the newer source. Homebrew replaces its installed app while preserving the app identifier, local settings, photo folders, and original-file backups. Click the app's version number for update commands and select the installation method you used.
+
+To uninstall the Homebrew app, use `brew uninstall NoFu1/fieldnotes/fieldnotes`. Your settings and photos are retained. A manually created Applications symlink can be removed separately.
+
 ## Install from source
 
-Fieldnotes is published as source code. Build it locally on your Mac; no Apple Developer membership, certificate, or signing secrets are required. Use macOS 12.3 or later; the build targets the architecture of your Mac.
+Fieldnotes is published as source code. You can also clone and build it directly on your Mac; no Apple Developer membership, certificate, or signing secrets are required. Use macOS 12.3 or later; the build targets the architecture of your Mac.
 
 ### 1. Install prerequisites
 
@@ -60,7 +107,7 @@ open src-tauri/target/release/bundle/macos
 
 Drag **Fieldnotes.app** from that Finder window into **Applications**, then launch it from Applications or Spotlight. You can close Terminal after installing the standalone app. `npm run bundle` also builds the standalone app by default.
 
-The repository does not distribute prebuilt installers or require Apple credentials. See [the source release guide](docs/RELEASING.md) for publishing versioned source releases on GitHub.
+The repository does not distribute prebuilt installers or require Apple credentials. Homebrew builds the same source locally; the direct clone route remains available independently. See [the source release guide](docs/RELEASING.md) for publishing source releases and updating the formula.
 
 ### Update a source installation
 
@@ -123,7 +170,7 @@ cargo fmt --manifest-path src-tauri/Cargo.toml --check
 
 Release builds remap developer paths and strip symbols. Use release output for distribution. Generated builds, local environment files, staged third-party resources, and photo backups are excluded from Git.
 
-See [the source release guide](docs/RELEASING.md) for version bumps and publishing source code on GitHub.
+See [the source release guide](docs/RELEASING.md) for version bumps, source-only GitHub releases, and formula updates, and [Homebrew validation results](docs/HOMEBREW-TESTING.md) for checks performed and current environment limitations.
 
 ## Technology
 

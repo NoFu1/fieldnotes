@@ -1,0 +1,58 @@
+name: Test Homebrew source installation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Formula/**'
+      - 'scripts/test-homebrew-install.mjs'
+      - 'scripts/homebrew-formula-test.rb'
+      - '.github/workflows/homebrew-test.yml'
+  pull_request:
+    paths:
+      - 'Formula/**'
+      - 'scripts/test-homebrew-install.mjs'
+      - 'scripts/homebrew-formula-test.rb'
+      - '.github/workflows/homebrew-test.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-upgrade:
+    name: Source install and upgrade (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: Apple Silicon
+          - runner: macos-15-intel
+            arch: Intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test real source installation and upgrade without tags or releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/test-homebrew-install.mjs 2>&1 | tee /tmp/fieldnotes-homebrew-ci.log
+      - name: Retain build logs only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: homebrew-${{ matrix.runner }}-logs
+          path: /tmp/fieldnotes-homebrew-ci.log
+          if-no-files-found: ignore
+          retention-days: 14
