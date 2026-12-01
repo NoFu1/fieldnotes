@@ -1,0 +1,126 @@
+name: Build signed macOS release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Signed ${{ matrix.arch }} DMG
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            arch: aarch64
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.3'
+      RELEASE_TAG: ${{ github.ref_name }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Require complete Apple signing and notarization configuration
+        run: |
+          node --input-type=module <<'JS'
+          const names = ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_TEAM_ID'];
+          const missing = names.filter(name => !process.env[name]?.trim());
+          if (missing.length) throw new Error(`Configure repository secrets before tagging: ${missing.join(', ')}. Unsigned public releases are disabled.`);
+          if (!process.env.APPLE_SIGNING_IDENTITY.startsWith('Developer ID Application:')) throw new Error('APPLE_SIGNING_IDENTITY must be a Developer ID Application identity, not an ad-hoc/development identity.');
+          JS
+      - name: Validate release version
+        run: node scripts/release-validate.mjs "$RELEASE_TAG"
+      - name: Install native build dependencies
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add '${{ matrix.target }}'
+          brew install exiftool
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Prepare metadata engine and test Rust
+        run: |
+          npm run prepare:exiftool
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build signed and notarized app and disk image
+        run: npm run bundle -- --target '${{ matrix.target }}' --bundles dmg
+      - name: Verify signatures, notarization, and archive names
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          bundle="src-tauri/target/$TARGET/release/bundle"
+          app="$bundle/macos/Fieldnotes.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --verbose=4 "$app" 2>&1 | grep -F 'Authority=Developer ID Application:'
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          dmg_count=$(find "$bundle/dmg" -maxdepth 1 -type f -name '*.dmg' | wc -l | tr -d ' ')
+          test "$dmg_count" = 1
+          dmg=$(find "$bundle/dmg" -maxdepth 1 -type f -name '*.dmg')
+          codesign --verify --strict --verbose=2 "$dmg"
+          # Tauri notarizes the app and signs the DMG; submit/staple the DMG separately.
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --output-format json > "$RUNNER_TEMP/dmg-notarization.json"
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; const result = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/dmg-notarization.json", "utf8")); if (result.status !== "Accepted") throw new Error(`DMG notarization was not accepted: ${result.status}`);'
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          mkdir -p release-assets
+          cp "$dmg" "release-assets/Fieldnotes_${version}_${ARCH}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-dmg-${{ matrix.arch }}
+          path: release-assets/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Create draft for maintainer review
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: signed-dmg-*
+          path: release-assets
+          merge-multiple: true
+      - name: Check complete artifacts and calculate published checksums
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          cd release-assets
+          test -s "Fieldnotes_${version}_aarch64.dmg"
+          test -s "Fieldnotes_${version}_x86_64.dmg"
+          sha256sum "Fieldnotes_${version}_aarch64.dmg" "Fieldnotes_${version}_x86_64.dmg" > SHA256SUMS
+      - name: Create draft release (manual publication required)
+        run: |
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Fieldnotes ${RELEASE_TAG#v}" --generate-notes release-assets/*.dmg release-assets/SHA256SUMS

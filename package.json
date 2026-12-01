@@ -1,0 +1,46 @@
+{
+  "name": "fieldnotes",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "tauri": "tauri",
+    "desktop": "npm run prepare:exiftool && tauri dev",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "prepare:exiftool": "node scripts/prepare-exiftool.mjs",
+    "bundle": "node scripts/bundle.mjs",
+    "version:set": "node scripts/set-version.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-dialog": "^2.0.0",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/leaflet": "^1.9.15",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "license": "0BSD",
+  "homepage": "https://github.com/NoFu1/fieldnotes",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NoFu1/fieldnotes.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NoFu1/fieldnotes/issues"
+  }
+}

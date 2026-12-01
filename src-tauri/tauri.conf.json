@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Fieldnotes",
+  "version": "0.1.0",
+  "identifier": "com.fieldnotes.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Fieldnotes",
+        "userAgent": "Fieldnotes/0.1 (local macOS photo metadata editor)",
+        "width": 1440,
+        "height": 960,
+        "minWidth": 1000,
+        "minHeight": 720
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src https://photon.komoot.io ipc: http://ipc.localhost http://127.0.0.1:1420 ws://127.0.0.1:1420; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.icns"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.3"
+    },
+    "resources": {
+      "resources/exiftool/": "exiftool/",
+      "../LICENSE": "LICENSE"
+    },
+    "license": "0BSD"
+  },
+  "mainBinaryName": "Fieldnotes"
+}

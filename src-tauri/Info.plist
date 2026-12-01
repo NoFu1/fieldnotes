@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.fieldnotes.desktop</string>
+  <key>CFBundleName</key><string>Fieldnotes</string>
+  <key>CFBundleDisplayName</key><string>Fieldnotes</string>
+  <key>NSLocationUsageDescription</key>
+  <string>Fieldnotes uses your current location to center the map when you choose Use current location. Photo GPS data changes only when you apply edits.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Fieldnotes uses your current location to center the map when you choose Use current location. Photo GPS data changes only when you apply edits.</string>
+</dict>
+</plist>

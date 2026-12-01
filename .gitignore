@@ -1,0 +1,24 @@
+node_modules/
+dist/
+src-tauri/target/
+.DS_Store
+*.log
+src-tauri/resources/exiftool/
+*.tsbuildinfo
+
+# Local settings, secrets, and photo backups
+.env
+.env.*
+!.env.example
+*.fieldnote-*.bak
+*.fieldnotes-*.bak
+src-tauri/gen/schemas/
+
+# Release downloads and signing material
+/release-assets/
+*.dmg
+*.app/
+*.p12
+*.pfx
+*.p8
+/notarization-result.json
